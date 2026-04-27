@@ -1,18 +1,18 @@
 import { useCallback, useEffect, useState } from 'react';
-import { pdfjs, Document, Outline, Page, Thumbnail } from 'react-pdf';
-import 'react-pdf/dist/esm/Page/AnnotationLayer.css';
-import 'react-pdf/dist/esm/Page/TextLayer.css';
+import { Document, Outline, Page, pdfjs, Thumbnail } from 'react-pdf';
+import 'react-pdf/dist/Page/AnnotationLayer.css';
+import 'react-pdf/dist/Page/TextLayer.css';
 
 import './Test.css';
 
 import AnnotationOptions from './AnnotationOptions.js';
+import CustomRenderer from './CustomRenderer.js';
 import LayerOptions from './LayerOptions.js';
 import LoadingOptions from './LoadingOptions.js';
 import PassingOptions from './PassingOptions.js';
 import ViewOptions from './ViewOptions.js';
-import CustomRenderer from './CustomRenderer.js';
 
-import { isArrayBuffer, isBlob, isBrowser, loadFromFile, dataURItoBlob } from './shared/utils.js';
+import { isArrayBuffer, isBlob, isBrowser, loadFromFile } from './shared/utils.js';
 
 import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist';
 import type { ExternalLinkTarget, File, PassMethod, RenderMode } from './shared/types.js';
@@ -27,6 +27,7 @@ pdfjs.GlobalWorkerOptions.workerSrc = new URL(
 const options = {
   cMapUrl: '/cmaps/',
   standardFontDataUrl: '/standard_fonts/',
+  wasmUrl: '/wasm/',
 };
 
 export function readAsDataURL(file: Blob): Promise<string> {
@@ -81,6 +82,7 @@ export default function Test() {
   const [pageScale, setPageScale] = useState<number>();
   const [pageWidth, setPageWidth] = useState<number>();
   const [passMethod, setPassMethod] = useState<PassMethod>();
+  const [renderHighContrast, setRenderHighContrast] = useState(false);
   const [render, setRender] = useState(true);
   const [renderAnnotationLayer, setRenderAnnotationLayer] = useState(true);
   const [renderForms, setRenderForms] = useState(true);
@@ -90,10 +92,7 @@ export default function Test() {
   const [rotate, setRotate] = useState<number>();
 
   const onDocumentLoadProgress = useCallback((progressData: { loaded: number; total: number }) => {
-    console.log(
-      'Loading a document',
-      progressData.total ? progressData.loaded / progressData.total : '(unknown progress)',
-    );
+    console.log(`Loading a document: ${(progressData.loaded / progressData.total) * 100}%`);
   }, []);
 
   const onDocumentLoadSuccess = useCallback((document: PDFDocumentProxy) => {
@@ -137,18 +136,6 @@ export default function Test() {
         }
 
         switch (passMethod) {
-          case 'blob': {
-            if (typeof file === 'string') {
-              return dataURItoBlob(file);
-            }
-
-            if (file instanceof File || file instanceof Blob) {
-              return file;
-            }
-
-            return file;
-          }
-
           case 'string': {
             if (typeof file === 'string') {
               return file;
@@ -222,6 +209,12 @@ export default function Test() {
     height: pageHeight,
     onClick: onPageClick,
     onRenderSuccess: onPageRenderSuccess,
+    pageColors: renderHighContrast
+      ? {
+          background: 'black',
+          foreground: '#ffff00',
+        }
+      : undefined,
     renderAnnotationLayer,
     renderForms,
     renderMode,
@@ -256,6 +249,7 @@ export default function Test() {
             pageHeight={pageHeight}
             pageScale={pageScale}
             pageWidth={pageWidth}
+            renderHighContrast={renderHighContrast}
             renderMode={renderMode}
             rotate={rotate}
             setCanvasBackground={setCanvasBackground}
@@ -264,6 +258,7 @@ export default function Test() {
             setPageHeight={setPageHeight}
             setPageScale={setPageScale}
             setPageWidth={setPageWidth}
+            setRenderHighContrast={setRenderHighContrast}
             setRenderMode={setRenderMode}
             setRotate={setRotate}
           />
@@ -294,6 +289,7 @@ export default function Test() {
                 displayAll ? (
                   Array.from(new Array(numPages), (_el, index) => (
                     <Page
+                      // biome-ignore lint/suspicious/noArrayIndexKey: index is stable here
                       key={`page_${index + 1}`}
                       {...pageProps}
                       inputRef={
@@ -329,6 +325,7 @@ export default function Test() {
             <div className="Test__container__content__thumbnails">
               {Array.from(new Array(numPages), (_el, index) => (
                 <Thumbnail
+                  // biome-ignore lint/suspicious/noArrayIndexKey: index is stable here
                   key={`thumbnail_${index + 1}`}
                   className="custom-classname-thumbnail"
                   pageNumber={index + 1}

@@ -14,6 +14,7 @@ This package is used to _display_ existing PDFs. If you wish to _create_ PDFs us
 - Import by adding `import { Document } from 'react-pdf'`.
 - Use by adding `<Document file="..." />`. `file` can be a URL, base64 content, Uint8Array, and more.
 - Put `<Page />` components inside `<Document />` to render pages.
+- Import stylesheets for [annotations](#support-for-annotations) and [text layer](#support-for-text-layer) if applicable.
 
 ## Demo
 
@@ -23,16 +24,13 @@ A minimal demo page can be found in `sample` directory.
 
 ## Before you continue
 
-React-PDF is under constant development. This documentation is written for React-PDF 9.x branch. If you want to see documentation for other versions of React-PDF, use dropdown on top of GitHub page to switch to an appropriate tag. Here are quick links to the newest docs from each branch:
+React-PDF is under constant development. This documentation is written for React-PDF 10.x branch. If you want to see documentation for other versions of React-PDF, use dropdown on top of GitHub page to switch to an appropriate tag. Here are quick links to the newest docs from each branch:
 
+- [v9.x](https://github.com/wojtekmaj/react-pdf/blob/v9.x/packages/react-pdf/README.md)
 - [v8.x](https://github.com/wojtekmaj/react-pdf/blob/v8.x/packages/react-pdf/README.md)
 - [v7.x](https://github.com/wojtekmaj/react-pdf/blob/v7.x/packages/react-pdf/README.md)
 - [v6.x](https://github.com/wojtekmaj/react-pdf/blob/v6.x/README.md)
 - [v5.x](https://github.com/wojtekmaj/react-pdf/blob/v5.x/README.md)
-- [v4.x](https://github.com/wojtekmaj/react-pdf/blob/v4.x/README.md)
-- [v3.x](https://github.com/wojtekmaj/react-pdf/blob/v3.x/README.md)
-- [v2.x](https://github.com/wojtekmaj/react-pdf/blob/v2.x/README.md)
-- [v1.x](https://github.com/wojtekmaj/react-pdf/blob/v1.x/README.md)
 
 ## Getting started
 
@@ -40,30 +38,15 @@ React-PDF is under constant development. This documentation is written for React
 
 #### Browser support
 
-React-PDF supports all modern browsers. It is tested with the latest versions of Chrome, Edge, Safari, Firefox, and Opera.
+React-PDF supports the latest versions of all major modern browsers.
 
-The following browsers are supported out of the box in React-PDF v9:
+Browser compatibility for React-PDF primarily depends on PDF.js support. For details, refer to the [PDF.js documentation](https://github.com/mozilla/pdf.js/wiki/Frequently-Asked-Questions#faq-support).
 
-- Chrome ≥119
-- Edge ≥119
-- Safari ≥17.4
-- Firefox ≥121
-
-You may extend the list of supported browsers by providing additional polyfills (e.g. for `Array.prototype.at`, `Promise.allSettled` or `Promise.withResolvers`) and either configuring your bundler to transpile `pdfjs-dist` or using [legacy PDF.js worker](#legacy-pdfjs-worker).
-
-If you need to support older browsers, you will need to use React-PDF v6 or earlier.
+You may extend the list of supported browsers by providing additional polyfills (e.g. `Array.prototype.at`, `Promise.allSettled` or `Promise.withResolvers`) and configuring your bundler to transpile `pdfjs-dist`.
 
 #### React
 
 To use the latest version of React-PDF, your project needs to use React 16.8 or later.
-
-If you use an older version of React, please refer to the table below to a find suitable React-PDF version.
-
-| React version | Newest compatible React-PDF version |
-| ------------- | ----------------------------------- |
-| ≥16.8         | latest                              |
-| ≥16.3         | 5.x                                 |
-| ≥15.5         | 4.x                                 |
 
 #### Preact
 
@@ -74,38 +57,6 @@ React-PDF may be used with Preact.
 Add React-PDF to your project by executing `npm install react-pdf` or `yarn add react-pdf`.
 
 #### Next.js
-
-If you use Next.js without Turbopack enabled, add the following to your `next.config.js`:
-
-```diff
-module.exports = {
-+ webpack: (config) => {
-+   config.resolve.alias.canvas = false;
-
-+   return config;
-+ },
-}
-```
-
-If you use Next.js with Turbopack enabled, add `empty-module.ts` file:
-
-```ts
-export default {};
-```
-
-and add the following to your `next.config.js`:
-
-```diff
-module.exports = {
-+ experimental: {
-+   turbo: {
-+     resolveAlias: {
-+       canvas: './empty-module.ts',
-+     },
-+   },
-+ },
-};
-```
 
 If you use Next.js prior to v15 (v15.0.0-canary.53, specifically), you may need to add the following to your `next.config.js`:
 
@@ -132,11 +83,11 @@ pdfjs.GlobalWorkerOptions.workerSrc = new URL(
 ).toString();
 ```
 
+> [!WARNING]
+> The `workerSrc` must be set in the **same module** where you use React-PDF components (e.g., `<Document>`, `<Page>`). Setting it in a separate file like `main.tsx` and then importing React-PDF in another component may cause the default value to overwrite your custom setting due to module execution order. Always configure the worker in the file where you render the PDF components.
+
 > [!NOTE]
-> In Next.js:
->
-> - Using App Router, make sure to add `'use client';` to the top of the file.
-> - Using Pages Router, make sure to [disable SSR](https://nextjs.org/docs/pages/building-your-application/optimizing/lazy-loading#with-no-ssr) when importing the component you're using this code in.
+> In Next.js, make sure to skip SSR when importing the module you're using this code in. Here's how to do this in [Pages Router](https://nextjs.org/docs/pages/guides/lazy-loading#with-no-ssr) and [App Router](https://nextjs.org/docs/app/guides/lazy-loading#skipping-ssr).
 
 > [!NOTE]
 > pnpm requires an `.npmrc` file with `public-hoist-pattern[]=pdfjs-dist` for this to work.
@@ -182,24 +133,8 @@ import { pdfjs } from 'react-pdf';
 pdfjs.GlobalWorkerOptions.workerSrc = `//unpkg.com/pdfjs-dist@${pdfjs.version}/build/pdf.worker.min.mjs`;
 ```
 
-#### Legacy PDF.js worker
-
-If you need to support older browsers, you may use legacy PDF.js worker. To do so, follow the instructions above, but replace `/build/` with `legacy/build/` in PDF.js worker import path, for example:
-
-```diff
- pdfjs.GlobalWorkerOptions.workerSrc = new URL(
--  'pdfjs-dist/build/pdf.worker.min.mjs',
-+  'pdfjs-dist/legacy/build/pdf.worker.min.mjs',
-   import.meta.url,
- ).toString();
-```
-
-or:
-
-```diff
--pdfjs.GlobalWorkerOptions.workerSrc = `//unpkg.com/pdfjs-dist@${pdfjs.version}/build/pdf.worker.min.mjs`;
-+pdfjs.GlobalWorkerOptions.workerSrc = `//unpkg.com/pdfjs-dist@${pdfjs.version}/legacy/build/pdf.worker.min.mjs`;
-```
+> [!WARNING]
+> The `workerSrc` must be set in the **same module** where you use React-PDF components (e.g., `<Document>`, `<Page>`). Setting it in a separate file like `main.tsx` and then importing React-PDF in another component may cause the default value to overwrite your custom setting due to module execution order. Always configure the worker in the file where you render the PDF components.
 
 ### Usage
 
@@ -365,9 +300,126 @@ const options = {
 <Document options={options} />;
 ```
 
+### Support for JPEG 2000
+
+If you want to ensure that JPEG 2000 images in PDFs will render, or you have encountered the following warning:
+
+```
+Warning: Unable to decode image "img_p0_1": "JpxError: OpenJPEG failed to initialize".
+```
+
+then you would also need to include wasm directory in your build and tell React-PDF where it is.
+
+#### Copying wasm directory
+
+First, you need to copy wasm from `pdfjs-dist` (React-PDF's dependency - it should be in your `node_modules` if you have React-PDF installed). cMaps are located in `pdfjs-dist/wasm`.
+
+##### Vite
+
+Add [`vite-plugin-static-copy`](https://www.npmjs.com/package/vite-plugin-static-copy) by executing `npm install vite-plugin-static-copy --save-dev` or `yarn add vite-plugin-static-copy --dev` and add the following to your Vite config:
+
+```diff
++import path from 'node:path';
++import { createRequire } from 'node:module';
+
+-import { defineConfig } from 'vite';
++import { defineConfig, normalizePath } from 'vite';
++import { viteStaticCopy } from 'vite-plugin-static-copy';
+
++const require = createRequire(import.meta.url);
++
++const pdfjsDistPath = path.dirname(require.resolve('pdfjs-dist/package.json'));
++const wasmDir = normalizePath(path.join(pdfjsDistPath, 'wasm'));
+
+export default defineConfig({
+  plugins: [
++   viteStaticCopy({
++     targets: [
++       {
++         src: wasmDir,
++         dest: '',
++       },
++     ],
++   }),
+  ]
+});
+```
+
+##### Webpack
+
+Add [`copy-webpack-plugin`](https://www.npmjs.com/package/copy-webpack-plugin) by executing `npm install copy-webpack-plugin --save-dev` or `yarn add copy-webpack-plugin --dev` and add the following to your Webpack config:
+
+```diff
++import path from 'node:path';
++import CopyWebpackPlugin from 'copy-webpack-plugin';
+
++const pdfjsDistPath = path.dirname(require.resolve('pdfjs-dist/package.json'));
++const wasmDir = path.join(pdfjsDistPath, 'wasm');
+
+module.exports = {
+  plugins: [
++   new CopyWebpackPlugin({
++     patterns: [
++       {
++         from: wasmDir,
++         to: 'wasm/'
++       },
++     ],
++   }),
+  ],
+};
+```
+
+##### Other tools
+
+If you use other bundlers, you will have to make sure on your own that wasm directory is copied to your project's output folder.
+
+For example, you could use a custom script like:
+
+```ts
+import path from 'node:path';
+import fs from 'node:fs';
+
+const pdfjsDistPath = path.dirname(require.resolve('pdfjs-dist/package.json'));
+const wasmDir = path.join(pdfjsDistPath, 'wasm');
+
+fs.cpSync(wasmDir, 'dist/wasm/', { recursive: true });
+```
+
+#### Setting up React-PDF
+
+Now that you have wasm directory in your build, pass required options to Document component by using `options` prop, like so:
+
+```ts
+// Outside of React component
+const options = {
+  wasmUrl: '/wasm/',
+};
+
+// Inside of React component
+<Document options={options} />;
+```
+
+> [!NOTE]
+> Make sure to define `options` object outside of your React component or use `useMemo` if you can't.
+
+Alternatively, you could use wasm directory from external CDN:
+
+```tsx
+// Outside of React component
+import { pdfjs } from 'react-pdf';
+
+const options = {
+  wasmUrl: `https://unpkg.com/pdfjs-dist@${pdfjs.version}/wasm/`,
+};
+
+// Inside of React component
+<Document options={options} />;
+```
+
 ### Support for standard fonts
 
-If you want to support PDFs using standard fonts (deprecated in PDF 1.5, but still around), ot you have encountered the following warning:
+If you want to support PDFs using standard fonts (deprecated in PDF 1.5, but still around), or you have encountered the following warning:
 
 ```
 The standard font "baseUrl" parameter must be specified, ensure that the "standardFontDataUrl" API parameter is provided.
@@ -474,7 +526,7 @@ Alternatively, you could use standard fonts from external CDN:
 import { pdfjs } from 'react-pdf';
 
 const options = {
-  standardFontDataUrl: `https://unpkg.com/pdfjs-dist@${pdfjs.version}/standard_fonts`,
+  standardFontDataUrl: `https://unpkg.com/pdfjs-dist@${pdfjs.version}/standard_fonts/`,
 };
 
 // Inside of React component
@@ -498,7 +550,7 @@ Loads a document passed using `file` prop.
 | file               | What PDF should be displayed.<br />Its value can be an URL, a file (imported using `import … from …` or from file input form element), or an object with parameters (`url` - URL; `data` - data, preferably Uint8Array; `range` - PDFDataRangeTransport.<br />**Warning**: Since equality check (`===`) is used to determine if `file` object has changed, it must be memoized by setting it in component's state, `useMemo` or other similar technique.                                                                                                                                                                                     | n/a                                                   | <ul><li>URL:<br />`"https://example.com/sample.pdf"`</li><li>File:<br />`import importedPdf from '../static/sample.pdf'` and then<br />`sample`</li><li>Parameter object:<br />`{ url: 'https://example.com/sample.pdf' }`</ul>                                              |
 | imageResourcesPath | The path used to prefix the src attributes of annotation SVGs.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | n/a (pdf.js will fallback to an empty string)         | `"/public/images/"`                                                                                                                                                                                                                                                          |
 | inputRef           | A prop that behaves like [ref](https://reactjs.org/docs/refs-and-the-dom.html), but it's passed to main `<div>` rendered by `<Document>` component.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | n/a                                                   | <ul><li>Function:<br />`(ref) => { this.myDocument = ref; }`</li><li>Ref created using `createRef`:<br />`this.ref = createRef();`<br />…<br />`inputRef={this.ref}`</li><li>Ref created using `useRef`:<br />`const ref = useRef();`<br />…<br />`inputRef={ref}`</li></ul> |
-| loading            | What the component should display while loading.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | `"Loading PDF…"`                                      | <ul><li>String:<br />`"Please wait!"`</li><li>React element:<br />`<p>Please wait!</p>`</li><li>Function:<br />`this.renderLoader`</li></ul>                                                                                                                                 |
+| loading            | What the component should display while loading.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             | `"Loading PDF…"`                                      | <ul><li>String:<br />`"Please wait!"`</li><li>React element:<br />`<p>Please wait!</p>`</li><li>Function:<br />`this.renderLoader`</li></ul>                                                                                                                               |
 | noData             | What the component should display in case of no data.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | `"No PDF file specified."`                            | <ul><li>String:<br />`"Please select a file."`</li><li>React element:<br />`<p>Please select a file.</p>`</li><li>Function:<br />`this.renderNoData`</li></ul>                                                                                                               |
 | onItemClick        | Function called when an outline item or a thumbnail has been clicked. Usually, you would like to use this callback to move the user wherever they requested to.                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | n/a                                                   | `({ dest, pageIndex, pageNumber }) => alert('Clicked an item from page ' + pageNumber + '!')`                                                                                                                                                                                |
 | onLoadError        | Function called in case of an error while loading a document.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | n/a                                                   | `(error) => alert('Error while loading document! ' + error.message)`                                                                                                                                                                                                         |
@@ -510,6 +562,7 @@ Loads a document passed using `file` prop.
 | options            | An object in which additional parameters to be passed to PDF.js can be defined. Most notably:<ul><li>`cMapUrl`;</li><li>`httpHeaders` - custom request headers, e.g. for authorization);</li><li>`withCredentials` - a boolean to indicate whether or not to include cookies in the request (defaults to `false`)</li></ul>For a full list of possible parameters, check [PDF.js documentation on DocumentInitParameters](https://mozilla.github.io/pdf.js/api/draft/module-pdfjsLib.html#~DocumentInitParameters).<br /><br />**Note**: Make sure to define options object outside of your React component or use `useMemo` if you can't. | n/a                                                   | `{ cMapUrl: '/cmaps/' }`                                                                                                                                                                                                                                                     |
 | renderMode         | Rendering mode of the document. Can be `"canvas"`, `"custom"` or `"none"`. If set to `"custom"`, `customRenderer` must also be provided.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | `"canvas"`                                            | `"custom"`                                                                                                                                                                                                                                                                   |
 | rotate             | Rotation of the document in degrees. If provided, will change rotation globally, even for the pages which were given `rotate` prop of their own. `90` = rotated to the right, `180` = upside down, `270` = rotated to the left.                                                                                                                                                                                                                                                                                                                                                                                                              | n/a                                                   | `90`                                                                                                                                                                                                                                                                         |
+| scale              | Document scale.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | `1`                                                   | `0.5`                                                                                                                                                                                                                                                                        |
 
 ### Page
 
@@ -526,6 +579,7 @@ Displays a page. Should be placed inside `<Document />`. Alternatively, it can h
 | customTextRenderer             | Function that customizes how a text layer is rendered.                                                                                                                                                                                                                                           | n/a                                                 | ``({ str, itemIndex }) => str.replace(/ipsum/g, value => `<mark>${value}</mark>`)``                                                                                                                                                                                        |
 | devicePixelRatio               | The ratio between physical pixels and device-independent pixels (DIPs) on the current device.                                                                                                                                                                                                    | `window.devicePixelRatio`                           | `1`                                                                                                                                                                                                                                                                        |
 | error                          | What the component should display in case of an error.                                                                                                                                                                                                                                           | `"Failed to load the page."`                        | <ul><li>String:<br />`"An error occurred!"`</li><li>React element:<br />`<p>An error occurred!</p>`</li><li>Function:<br />`this.renderError`</li></ul>                                                                                                                    |
+| filterAnnotations              | Function to filter annotations before they are rendered.                                                                                                                                                                                                                                         | n/a                                                 | `({ annotations }) => annotations.filter(annotation => annotation.subtype === 'Text')` |
 | height                         | Page height. If neither `height` nor `width` are defined, page will be rendered at the size defined in PDF. If you define `width` and `height` at the same time, `height` will be ignored. If you define `height` and `scale` at the same time, the height will be multiplied by a given factor. | Page's default height                               | `300`                                                                                                                                                                                                                                                                      |
 | imageResourcesPath             | The path used to prefix the src attributes of annotation SVGs.                                                                                                                                                                                                                                   | n/a (pdf.js will fallback to an empty string)       | `"/public/images/"`                                                                                                                                                                                                                                                        |
 | inputRef                       | A prop that behaves like [ref](https://reactjs.org/docs/refs-and-the-dom.html), but it's passed to main `<div>` rendered by `<Page>` component.                                                                                                                                                  | n/a                                                 | <ul><li>Function:<br />`(ref) => { this.myPage = ref; }`</li><li>Ref created using `createRef`:<br />`this.ref = createRef();`<br />…<br />`inputRef={this.ref}`</li><li>Ref created using `useRef`:<br />`const ref = useRef();`<br />…<br />`inputRef={ref}`</li></ul>   |
@@ -545,6 +599,7 @@ Displays a page. Should be placed inside `<Document />`. Alternatively, it can h
 | onRenderSuccess                | Function called when the page is successfully rendered on the screen.                                                                                                                                                                                                                            | n/a                                                 | `() => alert('Rendered the page!')`                                                                                                                                                                                                                                        |
 | onRenderTextLayerError         | Function called in case of an error while rendering the text layer.                                                                                                                                                                                                                              | n/a                                                 | `(error) => alert('Error while rendering text layer! ' + error.message)`                                                                                                                                                                                                   |
 | onRenderTextLayerSuccess       | Function called when the text layer is successfully rendered on the screen.                                                                                                                                                                                                                      | n/a                                                 | `() => alert('Rendered the text layer!')`                                                                                                                                                                                                                                  |
+| pageColors                     | Colors used to render the page. If not provided, the default colors from PDF will be used.                                                                                                                                                                                                       | n/a                                                 | `{ background: 'black', foreground: '#ffff00' }`                                                                                                                                                                                                                         |
 | pageIndex                      | Which page from PDF file should be displayed, by page index. Ignored if `pageNumber` prop is provided.                                                                                                                                                                                           | `0`                                                 | `1`                                                                                                                                                                                                                                                                        |
 | pageNumber                     | Which page from PDF file should be displayed, by page number. If provided, `pageIndex` prop will be ignored.                                                                                                                                                                                     | `1`                                                 | `2`                                                                                                                                                                                                                                                                        |
 | pdf                            | pdf object obtained from `<Document />`'s `onLoadSuccess` callback function.                                                                                                                                                                                                                     | (automatically obtained from parent `<Document />`) | `pdf`                                                                                                                                                                                                                                                                      |

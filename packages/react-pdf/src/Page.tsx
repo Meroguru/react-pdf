@@ -1,31 +1,31 @@
 'use client';
 
 import { useEffect, useMemo, useRef } from 'react';
+import clsx from 'clsx';
 import makeCancellable from 'make-cancellable-promise';
 import makeEventProps from 'make-event-props';
-import clsx from 'clsx';
 import mergeRefs from 'merge-refs';
 import invariant from 'tiny-invariant';
 import warning from 'warning';
 
-import PageContext from './PageContext.js';
-
 import Message from './Message.js';
+import AnnotationLayer from './Page/AnnotationLayer.js';
 import Canvas from './Page/Canvas.js';
 import TextLayer from './Page/TextLayer.js';
-import AnnotationLayer from './Page/AnnotationLayer.js';
-
-import { cancelRunningTask, isProvided, makePageCallback } from './shared/utils.js';
+import PageContext from './PageContext.js';
 
 import useDocumentContext from './shared/hooks/useDocumentContext.js';
 import useResolver from './shared/hooks/useResolver.js';
 
-import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist';
+import { cancelRunningTask, isProvided, makePageCallback } from './shared/utils.js';
+
 import type { EventProps } from 'make-event-props';
+import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist';
 import type {
   ClassName,
   CustomRenderer,
   CustomTextRenderer,
+  FilterAnnotations,
   NodeOrRenderer,
   OnGetAnnotationsError,
   OnGetAnnotationsSuccess,
@@ -42,6 +42,9 @@ import type {
   OnRenderTextLayerError,
   OnRenderTextLayerSuccess,
   PageCallback,
+  PageColors,
+  PageContextType,
+  PageRenderProps,
   RenderMode,
 } from './shared/types.js';
 
@@ -64,7 +67,7 @@ export type PageProps = {
    * @example ref
    */
   canvasRef?: React.Ref<HTMLCanvasElement>;
-  children?: React.ReactNode;
+  children?: React.ReactNode | ((props: PageRenderProps) => React.ReactNode);
   /**
    * Class name(s) that will be added to rendered element along with the default `react-pdf__Page`.
    *
@@ -100,6 +103,12 @@ export type PageProps = {
    * @example this.renderError
    */
   error?: NodeOrRenderer;
+  /**
+   * Function to filter annotations before they are rendered.
+   *
+   * @example ({ annotations }) => annotations.filter(annotation => annotation.subtype === 'Text')
+   */
+  filterAnnotations?: FilterAnnotations;
   /**
    * Page height. If neither `height` nor `width` are defined, page will be rendered at the size defined in PDF. If you define `width` and `height` at the same time, `height` will be ignored. If you define `height` and `scale` at the same time, the height will be multiplied by a given factor.
    *
@@ -224,6 +233,12 @@ export type PageProps = {
    */
   onRenderTextLayerSuccess?: OnRenderTextLayerSuccess;
   /**
+   * Colors used to render the page. If not provided, the default colors from PDF will be used.
+   *
+   * @example { background: 'transparent', foreground: '#ff0000' }
+   */
+  pageColors?: PageColors;
+  /**
    * Which page from PDF file should be displayed, by page index. Ignored if `pageNumber` prop is provided.
    *
    * @default 0
@@ -315,6 +330,7 @@ export default function Page(props: PageProps): React.ReactElement {
     customTextRenderer,
     devicePixelRatio,
     error = 'Failed to load the page.',
+    filterAnnotations,
     height,
     inputRef,
     loading = 'Loading page…',
@@ -333,6 +349,7 @@ export default function Page(props: PageProps): React.ReactElement {
     onRenderSuccess: onRenderSuccessProps,
     onRenderTextLayerError: onRenderTextLayerErrorProps,
     onRenderTextLayerSuccess: onRenderTextLayerSuccessProps,
+    pageColors,
     pageIndex: pageIndexProps,
     pageNumber: pageNumberProps,
     pdf,
@@ -473,7 +490,7 @@ export default function Page(props: PageProps): React.ReactElement {
     [pageDispatch, pdf, pageNumber],
   );
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: Ommitted callbacks so they are not called every time they change
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Omitted callbacks so they are not called every time they change
   useEffect(() => {
     if (page === undefined) {
       return;
@@ -490,12 +507,13 @@ export default function Page(props: PageProps): React.ReactElement {
   const childContext = useMemo(
     () =>
       // Technically there cannot be page without pageIndex, pageNumber, rotate and scale, but TypeScript doesn't know that
-      page && isProvided(pageIndex) && pageNumber && isProvided(rotate) && isProvided(scale)
+      isProvided(pageIndex) && pageNumber && isProvided(rotate) && isProvided(scale)
         ? {
             _className,
             canvasBackground,
             customTextRenderer,
             devicePixelRatio,
+            filterAnnotations,
             onGetAnnotationsError: onGetAnnotationsErrorProps,
             onGetAnnotationsSuccess: onGetAnnotationsSuccessProps,
             onGetStructTreeError: onGetStructTreeErrorProps,
@@ -509,6 +527,7 @@ export default function Page(props: PageProps): React.ReactElement {
             onRenderTextLayerError: onRenderTextLayerErrorProps,
             onRenderTextLayerSuccess: onRenderTextLayerSuccessProps,
             page,
+            pageColors,
             pageIndex,
             pageNumber,
             renderForms,
@@ -522,6 +541,7 @@ export default function Page(props: PageProps): React.ReactElement {
       canvasBackground,
       customTextRenderer,
       devicePixelRatio,
+      filterAnnotations,
       onGetAnnotationsErrorProps,
       onGetAnnotationsSuccessProps,
       onGetStructTreeErrorProps,
@@ -535,6 +555,7 @@ export default function Page(props: PageProps): React.ReactElement {
       onRenderTextLayerErrorProps,
       onRenderTextLayerSuccessProps,
       page,
+      pageColors,
       pageIndex,
       pageNumber,
       renderForms,
@@ -590,12 +611,23 @@ export default function Page(props: PageProps): React.ReactElement {
   }
 
   function renderChildren() {
+    function isFulfilledContext(context: PageContextType): context is PageRenderProps {
+      return Boolean(context?.page);
+    }
+
+    if (!isFulfilledContext(childContext)) {
+      // Impossible, but TypeScript doesn't know that
+      throw new Error('page is undefined');
+    }
+
+    const resolvedChildren = typeof children === 'function' ? children(childContext) : children;
+
     return (
       <PageContext.Provider value={childContext}>
         {renderMainLayer()}
         {renderTextLayer()}
         {renderAnnotationLayer()}
-        {children}
+        {resolvedChildren}
       </PageContext.Provider>
     );
   }
@@ -624,13 +656,19 @@ export default function Page(props: PageProps): React.ReactElement {
       data-page-number={pageNumber}
       // Assertion is needed for React 18 compatibility
       ref={mergeRefs(inputRef as React.Ref<HTMLDivElement>, pageElement)}
-      style={{
-        ['--scale-factor' as string]: `${scale}`,
-        backgroundColor: canvasBackground || 'white',
-        position: 'relative',
-        minWidth: 'min-content',
-        minHeight: 'min-content',
-      }}
+      style={
+        {
+          '--scale-round-x': '1px',
+          '--scale-round-y': '1px',
+          '--scale-factor': '1',
+          '--user-unit': `${scale}`,
+          '--total-scale-factor': 'calc(var(--scale-factor) * var(--user-unit))',
+          backgroundColor: canvasBackground || 'white',
+          position: 'relative',
+          minWidth: 'min-content',
+          minHeight: 'min-content',
+        } as React.CSSProperties
+      }
       {...eventProps}
     >
       {renderContent()}

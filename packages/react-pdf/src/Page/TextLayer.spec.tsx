@@ -1,32 +1,33 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { render } from '@testing-library/react';
+import { render } from 'vitest-browser-react';
 
 import { pdfjs } from '../index.test.js';
-
+import PageContext from '../PageContext.js';
 import TextLayer from './TextLayer.js';
 
 import failingPage from '../../../../__mocks__/_failing_page.js';
 
 import { loadPDF, makeAsyncCallback, muteConsole, restoreConsole } from '../../../../test-utils.js';
 
-import PageContext from '../PageContext.js';
-
 import type { PDFPageProxy } from 'pdfjs-dist';
 import type { TextContent } from 'pdfjs-dist/types/src/display/api.js';
-import type { PageContextType } from '../shared/types.js';
+import type { CustomTextRenderer, PageContextType } from '../shared/types.js';
 
-const pdfFile = await loadPDF('../../../../__mocks__/_pdf.pdf');
-const untaggedPdfFile = await loadPDF('../../../../__mocks__/_untagged.pdf');
+const pdfFile = await loadPDF('../../__mocks__/_pdf.pdf');
+const untaggedPdfFile = await loadPDF('../../__mocks__/_untagged.pdf');
 
-function renderWithContext(children: React.ReactNode, context: Partial<PageContextType>) {
-  const { rerender, ...otherResult } = render(
+async function renderWithContext(children: React.ReactNode, context: Partial<PageContextType>) {
+  const { rerender, ...otherResult } = await render(
     <PageContext.Provider value={context as PageContextType}>{children}</PageContext.Provider>,
   );
 
   return {
     ...otherResult,
-    rerender: (nextChildren: React.ReactNode, nextContext: Partial<PageContextType> = context) =>
-      rerender(
+    rerender: async (
+      nextChildren: React.ReactNode,
+      nextContext: Partial<PageContextType> = context,
+    ) =>
+      await rerender(
         <PageContext.Provider value={nextContext as PageContextType}>
           {nextChildren}
         </PageContext.Provider>,
@@ -65,7 +66,7 @@ describe('TextLayer', () => {
     it('loads text content and calls onGetTextSuccess callback properly', async () => {
       const { func: onGetTextSuccess, promise: onGetTextSuccessPromise } = makeAsyncCallback();
 
-      renderWithContext(<TextLayer />, {
+      await renderWithContext(<TextLayer />, {
         onGetTextSuccess,
         page,
       });
@@ -80,7 +81,7 @@ describe('TextLayer', () => {
 
       muteConsole();
 
-      renderWithContext(<TextLayer />, {
+      await renderWithContext(<TextLayer />, {
         onGetTextError,
         page: failingPage,
       });
@@ -95,7 +96,7 @@ describe('TextLayer', () => {
     it('replaces text content properly', async () => {
       const { func: onGetTextSuccess, promise: onGetTextSuccessPromise } = makeAsyncCallback();
 
-      const { rerender } = renderWithContext(<TextLayer />, {
+      const { rerender } = await renderWithContext(<TextLayer />, {
         onGetTextSuccess,
         page,
       });
@@ -110,7 +111,7 @@ describe('TextLayer', () => {
 
       const { func: onGetTextSuccess2, promise: onGetTextSuccessPromise2 } = makeAsyncCallback();
 
-      rerender(<TextLayer />, {
+      await rerender(<TextLayer />, {
         onGetTextSuccess: onGetTextSuccess2,
         page: page2,
       });
@@ -122,10 +123,12 @@ describe('TextLayer', () => {
       ]);
     });
 
-    it('throws an error when placed outside Page', () => {
+    it('throws an error when placed outside Page', async () => {
       muteConsole();
 
-      expect(() => render(<TextLayer />)).toThrow();
+      await expect(render(<TextLayer />)).rejects.toThrowError(
+        'Invariant failed: Unable to find Page context.',
+      );
 
       restoreConsole();
     });
@@ -136,7 +139,10 @@ describe('TextLayer', () => {
       const { func: onRenderTextLayerSuccess, promise: onRenderTextLayerSuccessPromise } =
         makeAsyncCallback();
 
-      const { container } = renderWithContext(<TextLayer />, { onRenderTextLayerSuccess, page });
+      const { container } = await renderWithContext(<TextLayer />, {
+        onRenderTextLayerSuccess,
+        page,
+      });
 
       expect.assertions(1);
 
@@ -153,7 +159,7 @@ describe('TextLayer', () => {
 
       const customTextRenderer = vi.fn();
 
-      const { container } = renderWithContext(<TextLayer />, {
+      const { container } = await renderWithContext(<TextLayer />, {
         customTextRenderer,
         onRenderTextLayerSuccess,
         page,
@@ -172,7 +178,7 @@ describe('TextLayer', () => {
       const { func: onRenderTextLayerSuccess, promise: onRenderTextLayerSuccessPromise } =
         makeAsyncCallback();
 
-      const { container, rerender } = renderWithContext(<TextLayer />, {
+      const { container, rerender } = await renderWithContext(<TextLayer />, {
         onRenderTextLayerSuccess,
         page,
       });
@@ -186,9 +192,9 @@ describe('TextLayer', () => {
       const { func: onRenderTextLayerSuccess2, promise: onRenderTextLayerSuccessPromise2 } =
         makeAsyncCallback();
 
-      const customTextRenderer = (item: { str: string }) => item.str;
+      const customTextRenderer: CustomTextRenderer = ({ str }: { str: string }) => str;
 
-      rerender(<TextLayer />, {
+      await rerender(<TextLayer />, {
         customTextRenderer,
         onRenderTextLayerSuccess: onRenderTextLayerSuccess2,
         page,
@@ -207,7 +213,7 @@ describe('TextLayer', () => {
 
       const customTextRenderer = vi.fn();
 
-      const { container } = renderWithContext(<TextLayer />, {
+      const { container } = await renderWithContext(<TextLayer />, {
         customTextRenderer,
         onRenderTextLayerSuccess,
         page,
@@ -236,7 +242,7 @@ describe('TextLayer', () => {
 
       const customTextRenderer = () => 'Test value';
 
-      const { container } = renderWithContext(<TextLayer />, {
+      const { container } = await renderWithContext(<TextLayer />, {
         customTextRenderer,
         onRenderTextLayerSuccess,
         page,
@@ -258,7 +264,7 @@ describe('TextLayer', () => {
       const untaggedDoc = await pdfjs.getDocument({ data: untaggedPdfFile.arrayBuffer }).promise;
       const untaggedPage = await untaggedDoc.getPage(1);
 
-      const { container } = renderWithContext(<TextLayer />, {
+      const { container } = await renderWithContext(<TextLayer />, {
         customTextRenderer,
         onRenderTextLayerSuccess,
         page: untaggedPage,
@@ -269,6 +275,88 @@ describe('TextLayer', () => {
       await onRenderTextLayerSuccessPromise;
 
       expect(container).toHaveTextContent('Test value');
+    });
+
+    it('renders HTML formatting from customTextRenderer output', async () => {
+      const { func: onRenderTextLayerSuccess, promise: onRenderTextLayerSuccessPromise } =
+        makeAsyncCallback();
+
+      const customTextRenderer: CustomTextRenderer = ({ str }: { str: string }) =>
+        str.replace(/ipsum/g, '<mark>ipsum</mark>');
+
+      const { container } = await renderWithContext(<TextLayer />, {
+        customTextRenderer,
+        onRenderTextLayerSuccess,
+        page,
+      });
+
+      expect.assertions(2);
+
+      await onRenderTextLayerSuccessPromise;
+
+      const highlightedText = container.querySelectorAll('mark');
+
+      expect(highlightedText.length).toBeGreaterThan(0);
+      expect(highlightedText[0]).toHaveTextContent('ipsum');
+    });
+
+    it('does not render blocked tags from customTextRenderer output', async () => {
+      const { func: onRenderTextLayerSuccess, promise: onRenderTextLayerSuccessPromise } =
+        makeAsyncCallback();
+
+      const windowWithBlockedTagFlag = window as typeof window & {
+        __reactPdfBlockedTagExecuted?: boolean;
+      };
+      windowWithBlockedTagFlag.__reactPdfBlockedTagExecuted = false;
+
+      const customTextRenderer: CustomTextRenderer = () =>
+        '<script>window.__reactPdfBlockedTagExecuted = true</script><mark>safe</mark>';
+
+      const { container } = await renderWithContext(<TextLayer />, {
+        customTextRenderer,
+        onRenderTextLayerSuccess,
+        page,
+      });
+
+      expect.assertions(3);
+
+      await onRenderTextLayerSuccessPromise;
+
+      expect(container.querySelector('script')).not.toBeInTheDocument();
+      expect(windowWithBlockedTagFlag.__reactPdfBlockedTagExecuted).toBe(false);
+      expect(container.querySelector('mark')).toHaveTextContent('safe');
+
+      delete windowWithBlockedTagFlag.__reactPdfBlockedTagExecuted;
+    });
+
+    it('does not execute scripts from customTextRenderer output', async () => {
+      const { func: onRenderTextLayerSuccess, promise: onRenderTextLayerSuccessPromise } =
+        makeAsyncCallback();
+
+      const customTextRenderer: CustomTextRenderer = () =>
+        'javascript:/*--></title></style></textarea></script></xmp><details open ontoggle=alert(1)>x</details>';
+
+      const alertSpy = vi.spyOn(window, 'alert').mockImplementation(() => {
+        // Intentionally empty
+      });
+
+      const { container } = await renderWithContext(<TextLayer />, {
+        customTextRenderer,
+        onRenderTextLayerSuccess,
+        page,
+      });
+
+      expect.assertions(2);
+
+      await onRenderTextLayerSuccessPromise;
+
+      const detailsElement = container.querySelector('details');
+      detailsElement?.dispatchEvent(new Event('toggle', { bubbles: true }));
+
+      expect(detailsElement).not.toHaveAttribute('ontoggle');
+      expect(alertSpy).not.toHaveBeenCalled();
+
+      alertSpy.mockRestore();
     });
   });
 });

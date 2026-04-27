@@ -1,19 +1,22 @@
 import type {
+  PasswordResponses,
   PDFDataRangeTransport,
   PDFDocumentProxy,
   PDFPageProxy,
-  PasswordResponses,
 } from 'pdfjs-dist';
+import type { AnnotationLayerParameters } from 'pdfjs-dist/types/src/display/annotation_layer.js';
 import type {
-  TypedArray,
   DocumentInitParameters,
   RefProxy,
   StructTreeNode,
   TextContent,
   TextItem,
+  TextMarkedContent,
+  TypedArray,
 } from 'pdfjs-dist/types/src/display/api.js';
-import type { AnnotationLayerParameters } from 'pdfjs-dist/types/src/display/annotation_layer.js';
 import type LinkService from '../LinkService.js';
+
+export type { PasswordResponses, StructTreeNode, TextContent, TextItem, TextMarkedContent };
 
 type NullableObject<T extends object> = { [P in keyof T]: T[P] | null };
 
@@ -31,6 +34,10 @@ export type Dest = Promise<ResolvedDest> | ResolvedDest | string | null;
 export type ExternalLinkRel = string;
 
 export type ExternalLinkTarget = '_self' | '_blank' | '_parent' | '_top';
+
+export type FilterAnnotationsArgs = {
+  annotations: Annotations;
+};
 
 export type ImageResourcesPath = string;
 
@@ -86,6 +93,8 @@ export type PageCallback = PDFPageProxy & {
 
 export type NodeOrRenderer = React.ReactNode | (() => React.ReactNode);
 
+export type FilterAnnotations = (args: FilterAnnotationsArgs) => Annotations;
+
 export type OnDocumentLoadError = OnError;
 
 export type OnDocumentLoadProgress = (args: OnLoadProgressArgs) => void;
@@ -126,6 +135,11 @@ export type PasswordResponse = (typeof PasswordResponses)[keyof typeof PasswordR
 
 export type Options = NullableObject<Omit<DocumentInitParameters, KeyOfUnion<Source>>>;
 
+export type PageColors = {
+  background: string;
+  foreground: string;
+};
+
 /* Context types */
 export type DocumentContextType = {
   imageResourcesPath?: ImageResourcesPath;
@@ -143,6 +157,7 @@ export type PageContextType = {
   canvasBackground?: string;
   customTextRenderer?: CustomTextRenderer;
   devicePixelRatio?: number;
+  filterAnnotations?: FilterAnnotations;
   onGetAnnotationsError?: OnGetAnnotationsError;
   onGetAnnotationsSuccess?: OnGetAnnotationsSuccess;
   onGetStructTreeError?: OnGetStructTreeError;
@@ -156,6 +171,7 @@ export type PageContextType = {
   onRenderTextLayerError?: OnRenderTextLayerError;
   onRenderTextLayerSuccess?: OnRenderTextLayerSuccess;
   page: PDFPageProxy | false | undefined;
+  pageColors?: PageColors;
   pageIndex: number;
   pageNumber: number;
   renderForms: boolean;
@@ -171,4 +187,12 @@ export type OutlineContextType = {
 export type StructTreeNodeWithExtraAttributes = StructTreeNode & {
   alt?: string;
   lang?: string;
+};
+
+export type DocumentRenderProps = Omit<NonNullable<DocumentContextType>, 'pdf'> & {
+  pdf: PDFDocumentProxy;
+};
+
+export type PageRenderProps = Omit<NonNullable<PageContextType>, 'page'> & {
+  page: PDFPageProxy;
 };

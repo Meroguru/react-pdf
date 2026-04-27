@@ -1,20 +1,20 @@
 'use client';
 
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef } from 'react';
-import makeEventProps from 'make-event-props';
-import makeCancellable from 'make-cancellable-promise';
 import clsx from 'clsx';
+import { dequal } from 'dequal';
+import makeCancellable from 'make-cancellable-promise';
+import makeEventProps from 'make-event-props';
+import * as pdfjs from 'pdfjs-dist';
 import invariant from 'tiny-invariant';
 import warning from 'warning';
-import { dequal } from 'dequal';
-import * as pdfjs from 'pdfjs-dist';
 
 import DocumentContext from './DocumentContext.js';
-
-import Message from './Message.js';
-
 import LinkService from './LinkService.js';
+import Message from './Message.js';
 import PasswordResponses from './PasswordResponses.js';
+
+import useResolver from './shared/hooks/useResolver.js';
 
 import {
   cancelRunningTask,
@@ -27,14 +27,14 @@ import {
   loadFromFile,
 } from './shared/utils.js';
 
-import useResolver from './shared/hooks/useResolver.js';
-
+import type { EventProps } from 'make-event-props';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import type { DocumentInitParameters } from 'pdfjs-dist/types/src/display/api.js';
-import type { EventProps } from 'make-event-props';
 import type {
   ClassName,
   DocumentCallback,
+  DocumentContextType,
+  DocumentRenderProps,
   ExternalLinkRel,
   ExternalLinkTarget,
   File,
@@ -64,7 +64,7 @@ type OnSourceError = OnError;
 type OnSourceSuccess = () => void;
 
 export type DocumentProps = {
-  children?: React.ReactNode;
+  children?: React.ReactNode | ((props: DocumentRenderProps) => React.ReactNode);
   /**
    * Class name(s) that will be added to rendered element along with the default `react-pdf__Document`.
    *
@@ -182,13 +182,14 @@ export type DocumentProps = {
    * An object in which additional parameters to be passed to PDF.js can be defined. Most notably:
    * - `cMapUrl`;
    * - `httpHeaders` - custom request headers, e.g. for authorization);
+   * - `wasmUrl`;
    * - `withCredentials` - a boolean to indicate whether or not to include cookies in the request (defaults to `false`)
    *
    * For a full list of possible parameters, check [PDF.js documentation on DocumentInitParameters](https://mozilla.github.io/pdf.js/api/draft/module-pdfjsLib.html#~DocumentInitParameters).
    *
    * **Note**: Make sure to define options object outside of your React component or use `useMemo` if you can't.
    *
-   * @example { cMapUrl: '/cmaps/' }
+   * @example { cMapUrl: '/cmaps/', wasmUrl: '/wasm/' }
    */
   options?: Options;
   /**
@@ -204,6 +205,13 @@ export type DocumentProps = {
    * @example 90
    */
   rotate?: number | null;
+  /**
+   * Document scale.
+   *
+   * @default 1
+   * @example 0.5
+   */
+  scale?: number;
 } & EventProps<DocumentCallback | false | undefined>;
 
 const defaultOnPassword: OnPassword = (callback, reason) => {
@@ -262,6 +270,7 @@ const Document: React.ForwardRefExoticComponent<
     options,
     renderMode,
     rotate,
+    scale,
     ...otherProps
   },
   ref,
@@ -446,7 +455,7 @@ const Document: React.ForwardRefExoticComponent<
     };
   }, [findDocumentSource, sourceDispatch]);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: Ommitted callbacks so they are not called every time they change
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Omitted callbacks so they are not called every time they change
   useEffect(() => {
     if (typeof source === 'undefined') {
       return;
@@ -501,7 +510,7 @@ const Document: React.ForwardRefExoticComponent<
     [pdfDispatch, source],
   );
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: Ommitted callbacks so they are not called every time they change
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Omitted callbacks so they are not called every time they change
   useEffect(
     function loadDocument() {
       if (!source) {
@@ -521,8 +530,12 @@ const Document: React.ForwardRefExoticComponent<
       }
       const loadingTask = destroyable;
 
-      const loadingPromise = loadingTask.promise
+      loadingTask.promise
         .then((nextPdf) => {
+          if (loadingTask.destroyed) {
+            return;
+          }
+
           pdfDispatch({ type: 'RESOLVE', value: nextPdf });
         })
         .catch((error) => {
@@ -534,13 +547,13 @@ const Document: React.ForwardRefExoticComponent<
         });
 
       return () => {
-        loadingPromise.finally(() => loadingTask.destroy());
+        loadingTask.destroy();
       };
     },
     [options, pdfDispatch, source],
   );
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: Ommitted callbacks so they are not called every time they change
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Omitted callbacks so they are not called every time they change
   useEffect(() => {
     if (typeof pdf === 'undefined') {
       return;
@@ -580,9 +593,10 @@ const Document: React.ForwardRefExoticComponent<
       registerPage,
       renderMode,
       rotate,
+      scale,
       unregisterPage,
     }),
-    [imageResourcesPath, onItemClick, pdf, registerPage, renderMode, rotate, unregisterPage],
+    [imageResourcesPath, onItemClick, pdf, registerPage, renderMode, rotate, scale, unregisterPage],
   );
 
   const eventProps = useMemo(
@@ -592,7 +606,20 @@ const Document: React.ForwardRefExoticComponent<
   );
 
   function renderChildren() {
-    return <DocumentContext.Provider value={childContext}>{children}</DocumentContext.Provider>;
+    function isFulfilledContext(context: DocumentContextType): context is DocumentRenderProps {
+      return Boolean(context?.pdf);
+    }
+
+    if (!isFulfilledContext(childContext)) {
+      // Impossible, but TypeScript doesn't know that
+      throw new Error('pdf is undefined');
+    }
+
+    const resolvedChildren = typeof children === 'function' ? children(childContext) : children;
+
+    return (
+      <DocumentContext.Provider value={childContext}>{resolvedChildren}</DocumentContext.Provider>
+    );
   }
 
   function renderContent() {
@@ -618,9 +645,6 @@ const Document: React.ForwardRefExoticComponent<
       className={clsx('react-pdf__Document', className)}
       // Assertion is needed for React 18 compatibility
       ref={inputRef as React.Ref<HTMLDivElement>}
-      style={{
-        ['--scale-factor' as string]: '1',
-      }}
       {...eventProps}
     >
       {renderContent()}

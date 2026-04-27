@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react';
-import invariant from 'tiny-invariant';
 import { usePageContext } from 'react-pdf';
+import invariant from 'tiny-invariant';
 
 import type { RenderParameters } from 'pdfjs-dist/types/src/display/api.js';
 
@@ -33,6 +33,7 @@ export default function CustomRenderer() {
       }
 
       const renderContext: RenderParameters = {
+        canvas,
         canvasContext: canvas.getContext('2d', { alpha: false }) as CanvasRenderingContext2D,
         viewport,
       };

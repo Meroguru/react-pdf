@@ -1,17 +1,19 @@
 'use client';
 
 import { useEffect, useMemo, useRef } from 'react';
-import makeCancellable from 'make-cancellable-promise';
 import clsx from 'clsx';
+import makeCancellable from 'make-cancellable-promise';
+import * as pdfjs from 'pdfjs-dist';
 import invariant from 'tiny-invariant';
 import warning from 'warning';
-import * as pdfjs from 'pdfjs-dist';
 
 import useDocumentContext from '../shared/hooks/useDocumentContext.js';
 import usePageContext from '../shared/hooks/usePageContext.js';
 import useResolver from '../shared/hooks/useResolver.js';
+
 import { cancelRunningTask } from '../shared/utils.js';
 
+import type { AnnotationLayerParameters } from 'pdfjs-dist/types/src/display/annotation_layer.js';
 import type { Annotations } from '../shared/types.js';
 
 export default function AnnotationLayer(): React.ReactElement {
@@ -22,6 +24,7 @@ export default function AnnotationLayer(): React.ReactElement {
 
   const mergedProps = { ...documentContext, ...pageContext };
   const {
+    filterAnnotations,
     imageResourcesPath,
     linkService,
     onGetAnnotationsError: onGetAnnotationsErrorProps,
@@ -110,7 +113,7 @@ export default function AnnotationLayer(): React.ReactElement {
     [annotationsDispatch, page],
   );
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: Ommitted callbacks so they are not called every time they change
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Omitted callbacks so they are not called every time they change
   useEffect(() => {
     if (annotations === undefined) {
       return;
@@ -143,7 +146,7 @@ export default function AnnotationLayer(): React.ReactElement {
     [page, rotate, scale],
   );
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: Ommitted callbacks so they are not called every time they change
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Omitted callbacks so they are not called every time they change
   useEffect(
     function renderAnnotationLayer() {
       if (!pdf || !page || !linkService || !annotations) {
@@ -162,15 +165,18 @@ export default function AnnotationLayer(): React.ReactElement {
         accessibilityManager: null, // TODO: Implement this
         annotationCanvasMap: null, // TODO: Implement this
         annotationEditorUIManager: null, // TODO: Implement this
+        annotationStorage: pdf.annotationStorage,
+        commentManager: null, // TODO: Implement this
         div: layer,
         l10n: null, // TODO: Implement this
+        linkService,
         page,
         structTreeLayer: null, // TODO: Implement this
         viewport: clonedViewport,
       };
 
-      const renderParameters = {
-        annotations,
+      const renderParameters: AnnotationLayerParameters = {
+        annotations: filterAnnotations ? filterAnnotations({ annotations }) : annotations,
         annotationStorage: pdf.annotationStorage,
         div: layer,
         imageResourcesPath,
@@ -195,7 +201,16 @@ export default function AnnotationLayer(): React.ReactElement {
         // TODO: Cancel running task?
       };
     },
-    [annotations, imageResourcesPath, linkService, page, pdf, renderForms, viewport],
+    [
+      annotations,
+      filterAnnotations,
+      imageResourcesPath,
+      linkService,
+      page,
+      pdf,
+      renderForms,
+      viewport,
+    ],
   );
 
   return (

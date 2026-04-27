@@ -1,9 +1,6 @@
 import dynamic from 'next/dynamic';
 
-/**
- * Critical: prevents "TypeError: url.replace is not a function" error
- */
-const Sample = dynamic(() => import('./Sample.js'), {
+const Sample = dynamic(() => import('./Sample'), {
   ssr: false,
 });
 

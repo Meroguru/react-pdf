@@ -1,3 +1,4 @@
+import { playwright } from '@vitest/browser-playwright';
 import { configDefaults, defineConfig } from 'vitest/config';
 
 import type { ViteUserConfig } from 'vitest/config';
@@ -8,9 +9,9 @@ const config: ViteUserConfig = defineConfig({
       enabled: true,
       headless: true,
       instances: [{ browser: 'chromium' }],
-      provider: 'playwright',
+      provider: playwright(),
     },
-    exclude: [...configDefaults.exclude, 'src/index.test.ts'],
+    exclude: [...configDefaults.exclude, 'dist/index.test.js', 'src/index.test.ts'],
     pool: 'forks',
     setupFiles: 'vitest.setup.ts',
     watch: false,

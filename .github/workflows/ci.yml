@@ -12,11 +12,11 @@ env:
 jobs:
   lint:
     name: Static code analysis
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Setup Biome
         uses: biomejs/setup-biome@v2
@@ -26,17 +26,17 @@ jobs:
 
   typescript:
     name: Type checking (React ${{ matrix.react }})
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     strategy:
       matrix:
         react: [18, 19]
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Cache Yarn cache
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         env:
           cache-name: yarn-cache
         with:
@@ -46,12 +46,12 @@ jobs:
             ${{ runner.os }}-${{ env.cache-name }}
 
       - name: Use Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v6
         with:
-          node-version: '22'
+          node-version: '24'
 
-      - name: Enable Corepack
-        run: corepack enable
+      - name: Install Corepack
+        run: npm install -g corepack
 
       - name: Install dependencies
         run: yarn --immutable
@@ -59,12 +59,12 @@ jobs:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: true
 
       - name: Override React version
-        if: ${{ matrix.react == 19 }}
+        if: ${{ matrix.react == 18 }}
         run: |
-          npm pkg set resolutions.'@types/react'='npm:types-react@beta'
-          npm pkg set resolutions.'@types/react-dom'='npm:types-react-dom@beta'
+          npm pkg set resolutions.'@types/react'='npm:^18.0.0'
+          npm pkg set resolutions.'@types/react-dom'='npm:^18.0.0'
           yarn config set enableImmutableInstalls false
-          yarn up react@rc react-dom@rc
+          yarn up react@^18.0.0 react-dom@^18.0.0
 
       - name: Build package
         run: yarn build
@@ -74,11 +74,11 @@ jobs:
 
   format:
     name: Formatting
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Setup Biome
         uses: biomejs/setup-biome@v2
@@ -95,10 +95,10 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Cache Yarn cache
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         env:
           cache-name: yarn-cache
         with:
@@ -109,7 +109,7 @@ jobs:
 
       - name: Cache ~/.cache/ms-playwright
         id: playwright-cache
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         env:
           cache-name: playwright-cache
         with:
@@ -117,23 +117,23 @@ jobs:
           key: ${{ runner.os }}-${{ env.cache-name }}-${{ hashFiles('**/yarn.lock') }}
 
       - name: Use Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v6
         with:
-          node-version: '22'
+          node-version: '24'
 
-      - name: Enable Corepack
-        run: corepack enable
+      - name: Install Corepack
+        run: npm install -g corepack
 
       - name: Install dependencies
         run: yarn --immutable
 
       - name: Override React version
-        if: ${{ matrix.react == 19 }}
+        if: ${{ matrix.react == 18 }}
         run: |
-          npm pkg set resolutions.'@types/react'='npm:types-react@beta'
-          npm pkg set resolutions.'@types/react-dom'='npm:types-react-dom@beta'
+          npm pkg set resolutions.'@types/react'='npm:^18.0.0'
+          npm pkg set resolutions.'@types/react-dom'='npm:^18.0.0'
           yarn config set enableImmutableInstalls false
-          yarn up react@beta react-dom@beta
+          yarn up react@^18.0.0 react-dom@^18.0.0
 
       - name: Install Playwright browsers
         if: steps.playwright-cache.outputs.cache-hit != 'true'

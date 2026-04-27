@@ -1,8 +1,8 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useId, useState } from 'react';
 import { useResizeObserver } from '@wojtekmaj/react-hooks';
-import { pdfjs, Document, Page } from 'react-pdf';
-import 'react-pdf/dist/esm/Page/AnnotationLayer.css';
-import 'react-pdf/dist/esm/Page/TextLayer.css';
+import { Document, Page, pdfjs } from 'react-pdf';
+import 'react-pdf/dist/Page/AnnotationLayer.css';
+import 'react-pdf/dist/Page/TextLayer.css';
 
 import './Sample.css';
 
@@ -16,6 +16,7 @@ pdfjs.GlobalWorkerOptions.workerSrc = new URL(
 const options = {
   cMapUrl: '/cmaps/',
   standardFontDataUrl: '/standard_fonts/',
+  wasmUrl: '/wasm/',
 };
 
 const resizeObserverOptions = {};
@@ -25,6 +26,7 @@ const maxWidth = 800;
 type PDFFile = string | File | null;
 
 export default function Sample() {
+  const fileId = useId();
   const [file, setFile] = useState<PDFFile>('./sample.pdf');
   const [numPages, setNumPages] = useState<number>();
   const [containerRef, setContainerRef] = useState<HTMLElement | null>(null);
@@ -61,13 +63,14 @@ export default function Sample() {
       </header>
       <div className="Example__container">
         <div className="Example__container__load">
-          <label htmlFor="file">Load from file:</label>{' '}
-          <input onChange={onFileChange} type="file" />
+          <label htmlFor={fileId}>Load from file:</label>{' '}
+          <input id={fileId} onChange={onFileChange} type="file" />
         </div>
         <div className="Example__container__document" ref={setContainerRef}>
           <Document file={file} onLoadSuccess={onDocumentLoadSuccess} options={options}>
             {Array.from(new Array(numPages), (_el, index) => (
               <Page
+                // biome-ignore lint/suspicious/noArrayIndexKey: index is stable here
                 key={`page_${index + 1}`}
                 pageNumber={index + 1}
                 width={containerWidth ? Math.min(containerWidth, maxWidth) : maxWidth}

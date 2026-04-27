@@ -2,17 +2,18 @@
 
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import mergeRefs from 'merge-refs';
+import * as pdfjs from 'pdfjs-dist';
 import invariant from 'tiny-invariant';
 import warning from 'warning';
-import * as pdfjs from 'pdfjs-dist';
 
 import StructTree from '../StructTree.js';
 
 import usePageContext from '../shared/hooks/usePageContext.js';
+
 import {
   cancelRunningTask,
   getDevicePixelRatio,
-  isCancelException,
+  isAbortException,
   makePageCallback,
 } from '../shared/utils.js';
 
@@ -39,6 +40,7 @@ export default function Canvas(props: CanvasProps): React.ReactElement {
     page,
     renderForms,
     renderTextLayer,
+    pageColors,
     rotate,
     scale,
   } = mergedProps;
@@ -66,7 +68,7 @@ export default function Canvas(props: CanvasProps): React.ReactElement {
    * Called when a page fails to render.
    */
   function onRenderError(error: Error) {
-    if (isCancelException(error)) {
+    if (isAbortException(error)) {
       return;
     }
 
@@ -87,7 +89,7 @@ export default function Canvas(props: CanvasProps): React.ReactElement {
     [page, rotate, scale],
   );
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: Ommitted callbacks so they are not called every time they change
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Omitted callbacks so they are not called every time they change
   useEffect(
     function drawPageOnCanvas() {
       if (!page) {
@@ -112,7 +114,9 @@ export default function Canvas(props: CanvasProps): React.ReactElement {
 
       const renderContext: RenderParameters = {
         annotationMode: renderForms ? ANNOTATION_MODE.ENABLE_FORMS : ANNOTATION_MODE.ENABLE,
+        canvas,
         canvasContext: canvas.getContext('2d', { alpha: false }) as CanvasRenderingContext2D,
+        pageColors,
         viewport: renderViewport,
       };
       if (canvasBackground) {
@@ -132,7 +136,7 @@ export default function Canvas(props: CanvasProps): React.ReactElement {
 
       return () => cancelRunningTask(runningTask);
     },
-    [canvasBackground, page, renderForms, renderViewport, viewport],
+    [canvasBackground, page, pageColors, renderForms, renderViewport, viewport],
   );
 
   const cleanup = useCallback(() => {
